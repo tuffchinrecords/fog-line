@@ -7,7 +7,8 @@
 
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <!-- the iOS home-screen icon: Safari only accepts PNG for touch icons, so the
-     same logo is painted onto a canvas at load and linked as a data URL -->
+     same logo — the game frame, carriage and rails in the fog — is painted
+     onto a canvas at load and linked as a data URL -->
 <script>
   (function () {
     var s = 180, k = s / 64;
@@ -17,41 +18,61 @@
     var g = c.getContext('2d');
     if (!g) return;
 
-    var sky = g.createLinearGradient(0, 0, 0, s);
-    sky.addColorStop(0, '#566059');
-    sky.addColorStop(1, '#272c29');
-    g.fillStyle = sky;
+    var fog = g.createLinearGradient(0, 0, 0, s);
+    fog.addColorStop(0, '#ccd3c9');
+    fog.addColorStop(1, '#8f978d');
+    g.fillStyle = fog;
     g.fillRect(0, 0, s, s);
 
-    var glow = g.createRadialGradient(32*k, 21*k, 0, 32*k, 21*k, 13*k);
-    glow.addColorStop(0, '#ffe2b0');
-    glow.addColorStop(0.35, '#ffb268');
-    glow.addColorStop(1, 'rgba(255,178,104,0)');
-    g.fillStyle = glow;
-    g.beginPath(); g.arc(32*k, 21*k, 13*k, 0, 6.2832); g.fill();
+    g.save();
+    g.translate(34 * k, 33 * k);
+    g.rotate(-Math.PI / 4);
 
-    g.fillStyle = '#ffe9c2';
-    g.beginPath(); g.arc(32*k, 21*k, 3.4*k, 0, 6.2832); g.fill();
-
-    g.fillStyle = 'rgba(185,195,186,0.9)';
+    // the line, converging into the fog up the right
+    g.fillStyle = 'rgba(215,221,211,0.85)';
     g.beginPath();
-    g.moveTo(8*k, 64*k); g.lineTo(29.4*k, 26*k); g.lineTo(31.6*k, 26*k); g.lineTo(14.5*k, 64*k);
+    g.moveTo(-46 * k, -4.4 * k); g.lineTo(-46 * k, -5.8 * k);
+    g.lineTo(42 * k, -3.3 * k); g.lineTo(42 * k, -2.5 * k);
     g.closePath(); g.fill();
     g.beginPath();
-    g.moveTo(56*k, 64*k); g.lineTo(34.6*k, 26*k); g.lineTo(32.4*k, 26*k); g.lineTo(49.5*k, 64*k);
+    g.moveTo(-46 * k, 4.6 * k); g.lineTo(-46 * k, 6 * k);
+    g.lineTo(42 * k, 3.5 * k); g.lineTo(42 * k, 2.7 * k);
     g.closePath(); g.fill();
 
-    g.fillStyle = '#1a1f1e';
-    if (g.roundRect) {
-      g.beginPath(); g.roundRect(19*k, 30*k, 26*k, 15*k, 3*k); g.fill();
-    } else {
-      g.fillRect(19*k, 30*k, 26*k, 15*k);
-    }
+    // clerestory roof + chimney
+    g.fillStyle = '#2a302d';
+    g.beginPath();
+    if (g.roundRect) { g.roundRect(-13 * k, -10.5 * k, 24 * k, 4 * k, k); g.fill(); }
+    else { g.fillRect(-13 * k, -10.5 * k, 24 * k, 4 * k); }
+    g.fillStyle = '#20262
+4';
+    g.fillRect(9.5 * k, -11 * k, 2.4 * k, 4.5 * k);
 
+    // the carriage
+    g.fillStyle = '#1b201e';
+    g.beginPath();
+    if (g.roundRect) { g.roundRect(-17 * k, -7 * k, 34 * k, 14 * k, 1.5 * k); g.fill(); }
+    else { g.fillRect(-17 * k, -7 * k, 34 * k, 14 * k); }
+
+    // lit end window, then the flank windows
+    g.fillStyle = '#ffd9a0';
+    g.fillRect(-16.4 * k, -3.4 * k, 3.4 * k, 6.8 * k);
     g.fillStyle = '#ffc98c';
-    [[23.5, 35], [30, 35], [36.5, 35]].forEach(function (w) {
-      g.fillRect(w[0]*k, w[1]*k, 4.5*k, 6*k);
+    [-11.5, -5.6, 0.3, 6.2].forEach(function (x) {
+      g.fillRect(x * k, 1.4 * k, 4 * k, 4.6 * k);
     });
+
+    // headlamp
+    var lamp = g.createRadialGradient(-16.5 * k, 8.2 * k, 0, -16.5 * k, 8.2 * k, 3.2 * k);
+    lamp.addColorStop(0, '#ffe2b0');
+    lamp.addColorStop(0.4, '#ffbe74');
+    lamp.addColorStop(1, 'rgba(255,190,116,0)');
+    g.fillStyle = lamp;
+    g.beginPath(); g.arc(-16.5 * k, 8.2 * k, 3.2 * k, 0, 6.2832); g.fill();
+    g.fillStyle = '#fff0d6';
+    g.beginPath(); g.arc(-16.5 * k, 8.2 * k, 1.1 * k, 0, 6.2832); g.fill();
+
+    g.restore();
 
     var l = document.createElement('link');
     l.rel = 'apple-touch-icon';
