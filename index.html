@@ -4,6 +4,62 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0b0f0e" />
+
+<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+<!-- the iOS home-screen icon: Safari only accepts PNG for touch icons, so the
+     same logo is painted onto a canvas at load and linked as a data URL -->
+<script>
+  (function () {
+    var s = 180, k = s / 64;
+    var c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    var g = c.getContext('2d');
+    if (!g) return;
+
+    var sky = g.createLinearGradient(0, 0, 0, s);
+    sky.addColorStop(0, '#566059');
+    sky.addColorStop(1, '#272c29');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, s, s);
+
+    var glow = g.createRadialGradient(32*k, 21*k, 0, 32*k, 21*k, 13*k);
+    glow.addColorStop(0, '#ffe2b0');
+    glow.addColorStop(0.35, '#ffb268');
+    glow.addColorStop(1, 'rgba(255,178,104,0)');
+    g.fillStyle = glow;
+    g.beginPath(); g.arc(32*k, 21*k, 13*k, 0, 6.2832); g.fill();
+
+    g.fillStyle = '#ffe9c2';
+    g.beginPath(); g.arc(32*k, 21*k, 3.4*k, 0, 6.2832); g.fill();
+
+    g.fillStyle = 'rgba(185,195,186,0.9)';
+    g.beginPath();
+    g.moveTo(8*k, 64*k); g.lineTo(29.4*k, 26*k); g.lineTo(31.6*k, 26*k); g.lineTo(14.5*k, 64*k);
+    g.closePath(); g.fill();
+    g.beginPath();
+    g.moveTo(56*k, 64*k); g.lineTo(34.6*k, 26*k); g.lineTo(32.4*k, 26*k); g.lineTo(49.5*k, 64*k);
+    g.closePath(); g.fill();
+
+    g.fillStyle = '#1a1f1e';
+    if (g.roundRect) {
+      g.beginPath(); g.roundRect(19*k, 30*k, 26*k, 15*k, 3*k); g.fill();
+    } else {
+      g.fillRect(19*k, 30*k, 26*k, 15*k);
+    }
+
+    g.fillStyle = '#ffc98c';
+    [[23.5, 35], [30, 35], [36.5, 35]].forEach(function (w) {
+      g.fillRect(w[0]*k, w[1]*k, 4.5*k, 6*k);
+    });
+
+    var l = document.createElement('link');
+    l.rel = 'apple-touch-icon';
+    l.sizes = '180x180';
+    l.href = c.toDataURL('image/png');
+    document.head.appendChild(l);
+  })();
+</script>
 <meta name="description" content="Fog Line — a foggy deserted railway at dawn, rendered in the browser." />
 <title>Fog Line</title>
 
