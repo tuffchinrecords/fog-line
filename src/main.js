@@ -407,8 +407,6 @@ let laneX = 0;      // coach offset across the tracks, in metres
 let laneVel = 0;    // how fast it is crossing, in m/s
 let railX = 0;      // how far the railway has slid the other way
 let gust = 0.5;     // living wind, 0 calm to 1 gusting
-let dayT = 0;       // 0 is the foggy dawn, 1 the blue day with the gold sun
-const DAY_LENGTH = 55;    // seconds from dawn to full day
 
 // the state at the previous step, so the render can interpolate between steps
 let prevTravel = 0;
@@ -452,9 +450,6 @@ function stepSim(h) {
 
   // wind gusts on two slow periods, so the weather lives on its own
   gust = 0.5 + 0.3 * Math.sin(simTime * 0.23) + 0.2 * Math.sin(simTime * 0.07 + 1.7);
-
-  // the morning comes up over the line, gradually, and then it stays a clear day
-  dayT = Math.min(1, dayT + h / DAY_LENGTH);
 }
 
 const clock = new THREE.Clock();
@@ -551,7 +546,6 @@ function tick() {
   sim.railX = prevRailX + (railX - prevRailX) * alpha;
   sim.time = simTime;
   sim.gust = gust;
-  sim.day = dayT;
   sim.soundOn = soundOn;
   sim.paused = game.waiting;
 
@@ -562,8 +556,7 @@ function tick() {
   grain.uniforms.uTime.value = time;
   grain.uniforms.uBlur.value = THREE.MathUtils.clamp((speed - 2.2) / 9, 0, 1) * 0.8;
 
-  // daylight needs less bloom than the dark morning does
-  bloom.strength = BLOOM_STEPS[quality] * (1 - 0.28 * (sim.day || 0));
+  bloom.strength = BLOOM_STEPS[quality];
 
   composer.render();
 
