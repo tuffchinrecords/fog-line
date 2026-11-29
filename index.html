@@ -96,6 +96,26 @@
     border-color: rgba(255, 200, 140, 0.45);
   }
 
+  /* ---------- top banner ad ---------- */
+  .ad-banner {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 320px;
+    height: 50px;
+    z-index: 15;
+  }
+
+  .ad-banner[hidden] { display: none; }
+
+  /* with the banner up, the top row steps down below it */
+  body.ad-banner-on #hud,
+  body.ad-banner-on #sound,
+  body.ad-banner-on #toast {
+    top: calc(env(safe-area-inset-top, 0px) + 64px);
+  }
+
   /* ---------- throttle ---------- */
   #throttle {
     position: fixed;
@@ -460,6 +480,8 @@
   </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
+
+  <div id="adBanner" class="ad-banner" hidden aria-label="Advertisement"></div>
 
   <button id="sound" type="button" aria-pressed="false" aria-label="Toggle ambient sound">SOUND OFF</button>
 

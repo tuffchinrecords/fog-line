@@ -578,40 +578,64 @@ const game = new Game({
 
 /* ------------------------------------ ads ---------------------------------- */
 
-// Google AdSense. Set your publisher ID (ca-pub-XXXXXXXXXXXXXXXX) and the ad unit's slot ID.
-// Until both are set, no ad script loads and the ad slot stays hidden.
-const ADSENSE = { client: '', slot: '' };
+// Google AdSense. Set your publisher ID (ca-pub-XXXXXXXXXXXXXXXX) and the ad
+// units' slot IDs.
+// - slot: the display unit inside the mission report card
+// - bannerSlot: the small mobile banner (320x50) pinned to the top
+// Until the client ID and a slot are set, nothing loads and both stay hidden.
+const ADSENSE = { client: '', slot: '', bannerSlot: '' };
 const adSlot = document.getElementById('adSlot');
+const adBanner = document.getElementById('adBanner');
 let adScriptAdded = false;
 
-function showAd() {
-  if (!ADSENSE.client || !ADSENSE.slot) return;
+function loadAdsScript() {
+  if (adScriptAdded) return;
+  adScriptAdded = true;
+  const s = document.createElement('script');
+  s.async = true;
+  s.crossOrigin = 'anonymous';
+  s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(ADSENSE.client)}`;
+  document.head.appendChild(s);
+}
 
-  if (!adScriptAdded) {
-    adScriptAdded = true;
-    const s = document.createElement('script');
-    s.async = true;
-    s.crossOrigin = 'anonymous';
-    s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(ADSENSE.client)}`;
-    document.head.appendChild(s);
-  }
-
-  // a fresh <ins> for each report, since an ad unit can only be filled once
-  adSlot.replaceChildren();
+function mountAd(host, slot, size) {
+  // a fresh <ins> each time, since an ad unit can only be filled once
+  host.replaceChildren();
   const ins = document.createElement('ins');
   ins.className = 'adsbygoogle';
   ins.style.display = 'block';
+  if (size) {
+    ins.style.width = size[0] + 'px';
+    ins.style.height = size[1] + 'px';
+  } else {
+    ins.dataset.adFormat = 'auto';
+    ins.dataset.fullWidthResponsive = 'true';
+  }
   ins.dataset.adClient = ADSENSE.client;
-  ins.dataset.adSlot = ADSENSE.slot;
-  ins.dataset.adFormat = 'auto';
-  ins.dataset.fullWidthResponsive = 'true';
-  adSlot.appendChild(ins);
-  adSlot.hidden = false;
+  ins.dataset.adSlot = slot;
+  host.appendChild(ins);
+  host.hidden = false;
 
   try {
     (window.adsbygoogle = window.adsbygoogle || []).push({});
   } catch (_) { /* ad blocked or not ready */ }
 }
+
+function showAd() {
+  if (!ADSENSE.client || !ADSENSE.slot) return;
+  loadAdsScript();
+  mountAd(adSlot, ADSENSE.slot, null);
+}
+
+function showBanner() {
+  if (!ADSENSE.client || !ADSENSE.bannerSlot) return;
+  loadAdsScript();
+  document.body.classList.add('ad-banner-on');
+  mountAd(adBanner, ADSENSE.bannerSlot, [320, 50]);
+}
+
+// the small top banner, once the page has settled
+setTimeout(showBanner, 1200);
 
 resize();
 tick();
