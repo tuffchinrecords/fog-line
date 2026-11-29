@@ -583,7 +583,7 @@ const game = new Game({
 // - slot: the display unit inside the mission report card
 // - bannerSlot: the small mobile banner (320x50) pinned to the top
 // Until the client ID and a slot are set, nothing loads and both stay hidden.
-const ADSENSE = { client: '', slot: '', bannerSlot: '' };
+const ADSENSE = { client: 'ca-pub-4854876269185064', slot: '', bannerSlot: '' };
 const adSlot = document.getElementById('adSlot');
 const adBanner = document.getElementById('adBanner');
 let adScriptAdded = false;
