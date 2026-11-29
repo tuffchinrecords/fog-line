@@ -742,7 +742,9 @@ export function buildWorld(renderer) {
   const skyUniforms = {
     uTop: { value: new THREE.Color(0x5c6a66) },
     uMid: { value: new THREE.Color(0xa3aea7) },
-    uHorizon: { value: new THREE.Color(0xe4e6d6) }
+    uHorizon: { value: new THREE.Color(0xe4e6d6) },
+    uSunDir: { value: new THREE.Vector3(0, 0.1, -1) },
+    uSunGlow: { value: 0 }
   };
 
   const skyDome = new THREE.Mesh(
@@ -762,6 +764,8 @@ export function buildWorld(renderer) {
         uniform vec3 uTop;
         uniform vec3 uMid;
         uniform vec3 uHorizon;
+        uniform vec3 uSunDir;
+        uniform float uSunGlow;
         varying vec3 vDir;
 
         void main() {
@@ -770,6 +774,12 @@ export function buildWorld(renderer) {
 
           vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.32, h));
           sky = mix(sky, uTop, smoothstep(0.26, 1.0, h));
+
+          // the one sun: a gold disc with a soft halo, down the line
+          float sunAmt = dot(dir, normalize(uSunDir));
+          float disc = smoothstep(0.99955, 0.99985, sunAmt);
+          float halo = pow(max(sunAmt, 0.0), 320.0);
+          sky += (disc * 2.4 + halo * 0.55) * vec3(1.0, 0.78, 0.46) * uSunGlow;
 
           gl_FragColor = vec4(sky, 1.0);
         }
@@ -827,6 +837,18 @@ export function buildWorld(renderer) {
     hemi.groundColor.copy(skyDawn.hemiGround).lerp(skyDay.hemiGround, t);
     sun.color.copy(skyDawn.key).lerp(skyDay.key, t);
     rim.color.copy(skyDawn.rim).lerp(skyDay.rim, t);
+
+    // the one sun climbs out of the fog with the morning, ahead down the line,
+    // and the key light rises with it so the shading agrees with the sky
+    const el = 0.02 + 0.17 * t;
+    const az = -0.16;
+    skyUniforms.uSunDir.value.set(
+      Math.sin(az) * Math.cos(el),
+      Math.sin(el),
+      -Math.cos(az) * Math.cos(el)
+    );
+    skyUniforms.uSunGlow.value = t;
+    sun.position.set(-12 - 18 * t, 7 + 19 * t, -34 - 21 * t);
   }
 
   const glowTex = canvasTexture(makeGlowTexture(), { srgb: true, aniso });
@@ -1172,22 +1194,6 @@ export function buildWorld(renderer) {
       baseOpacity: 0.24 - i * 0.035
     });
   }
-
-  /* ---- the dawn, low down the line and deep in the fog ---- */
-  const dawn = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0xffd9a4,
-      transparent: true,
-      opacity: 0.22,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false
-    })
-  );
-  dawn.position.set(0, 7.5, -150);
-  dawn.scale.set(150, 80, 1);
-  scene.add(dawn);
 
   /* ---- clouds drifting across the day sky ---- */
   const cloudTex = canvasTexture(makeCloudTexture(), { rx: 1, ry: 1, srgb: true, aniso: 1 });
@@ -1540,10 +1546,6 @@ export function buildWorld(renderer) {
       m.mesh.position.y = m.baseY + Math.sin(time * 0.11 + i) * 0.12;
       m.mesh.material.opacity = m.baseOpacity * (1 - 0.85 * day);
     }
-
-    // the dawn breathes behind the fog, and gives way to the sun
-    dawn.material.opacity = (0.2 + 0.05 * Math.sin(time * 0.13) + 0.03 * gust) * (1 - 0.8 * day);
-    dawn.scale.set(150 + gust * 20, 80 + gust * 10, 1);
 
     // clouds drift across the day sky
     for (const c of clouds) {
