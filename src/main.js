@@ -121,7 +121,11 @@ const GrainShader = {
   `
 };
 
-const composer = new EffectComposer(renderer);
+// a multisampled target: the composer bypasses the canvas antialias, so
+// without this every edge in the frame jaggies
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(
+  window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 }
+));
 composer.setPixelRatio(dpr);
 composer.setSize(window.innerWidth, window.innerHeight);
 
@@ -387,7 +391,7 @@ let time = 0;
 
 // the coach has weight: it pulls away and brakes on smooth ramps, never in jumps
 const MAX_SPEED = 10.5;
-const MAX_PULL = 1.35;  // m/s^2 of traction at a standstill
+const MAX_PULL = 1.5;   // m/s^2 of traction at a standstill
 const MAX_BRAKE = 1.9;  // m/s^2 of braking
 
 /* ---------------------------- the simulator ---------------------------- */
@@ -403,6 +407,8 @@ let laneX = 0;      // coach offset across the tracks, in metres
 let laneVel = 0;    // how fast it is crossing, in m/s
 let railX = 0;      // how far the railway has slid the other way
 let gust = 0.5;     // living wind, 0 calm to 1 gusting
+let dayT = 0;       // 0 is the foggy dawn, 1 the blue day with the gold sun
+const DAY_LENGTH = 55;    // seconds from dawn to full day
 
 // the state at the previous step, so the render can interpolate between steps
 let prevTravel = 0;
@@ -426,7 +432,7 @@ function stepSim(h) {
 
   // rolling and air resistance always work against motion
   if (speed > 0.01) {
-    force -= 0.09 + 0.03 * speed + 0.006 * speed * speed;
+    force -= 0.09 + 0.03 * speed + 0.004 * speed * speed;
   }
 
   accel += (force - accel) * Math.min(1, h * 8);
@@ -446,6 +452,9 @@ function stepSim(h) {
 
   // wind gusts on two slow periods, so the weather lives on its own
   gust = 0.5 + 0.3 * Math.sin(simTime * 0.23) + 0.2 * Math.sin(simTime * 0.07 + 1.7);
+
+  // the morning comes up over the line, gradually, and then it stays a clear day
+  dayT = Math.min(1, dayT + h / DAY_LENGTH);
 }
 
 const clock = new THREE.Clock();
@@ -466,7 +475,9 @@ function applyQuality() {
 function governor(dt) {
   if (time > 1) {
     const sample = THREE.MathUtils.clamp(dt, 1 / 144, 1 / 30);
-    refresh = refresh ? Math.min(refresh, sample) : sample;
+    // drift back up slowly, so one stray fast frame can never pin refresh low
+    // forever and brick the ladder at its blurriest step
+    refresh = refresh ? Math.min(sample, refresh * (1 + dt)) : sample;
   }
 
   perfFrames++;
@@ -540,6 +551,7 @@ function tick() {
   sim.railX = prevRailX + (railX - prevRailX) * alpha;
   sim.time = simTime;
   sim.gust = gust;
+  sim.day = dayT;
   sim.soundOn = soundOn;
   sim.paused = game.waiting;
 
@@ -549,6 +561,9 @@ function tick() {
 
   grain.uniforms.uTime.value = time;
   grain.uniforms.uBlur.value = THREE.MathUtils.clamp((speed - 2.2) / 9, 0, 1) * 0.8;
+
+  // daylight needs less bloom than the dark morning does
+  bloom.strength = BLOOM_STEPS[quality] * (1 - 0.28 * (sim.day || 0));
 
   composer.render();
 

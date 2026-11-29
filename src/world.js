@@ -79,6 +79,37 @@ function makeSkyTexture() {
   return t;
 }
 
+// the clear blue day the dawn grows into, for the environment reflections
+function makeDaySkyTexture() {
+  const w = 512, h = 256;
+  const c = makeCanvas(w, h);
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.00, '#2f6fc4');
+  grad.addColorStop(0.35, '#5f9fd8');
+  grad.addColorStop(0.52, '#a8cfe8');
+  grad.addColorStop(0.60, '#dcecf2');
+  grad.addColorStop(1.00, '#c9d8cf');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 50; i++) {
+    const y = h * (0.1 + Math.random() * 0.4);
+    const x = Math.random() * w;
+    const rw = 50 + Math.random() * 150;
+    const rh = 1.5 + Math.random() * 5;
+    g.fillStyle = `rgba(255,255,255,${0.04 + Math.random() * 0.08})`;
+    g.beginPath();
+    g.ellipse(x, y, rw, rh, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function makeWoodTexture() {
   const s = 512;
   const c = makeCanvas(s, s);
@@ -682,7 +713,8 @@ function buildCarriage(tex) {
     glowSprite,
     rearGlow,
     beamCone: cone,
-    beamDir
+    beamDir,
+    mats: { window: windowMat, rear: rearLamp.material }
   };
 }
 
@@ -695,12 +727,57 @@ export function buildWorld(renderer) {
   scene.fog = new THREE.FogExp2(FOG_COLOR, 0.019);
 
   const skyTex = makeSkyTexture();
+  const dayTex = makeDaySkyTexture();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envRT = pmrem.fromEquirectangular(skyTex);
-  scene.environment = envRT.texture;
+  const envDawn = pmrem.fromEquirectangular(skyTex);
+  const envDay = pmrem.fromEquirectangular(dayTex);
+  scene.environment = envDawn.texture;
   scene.environmentIntensity = 0.85;
   pmrem.dispose();
   skyTex.dispose();
+  dayTex.dispose();
+  let envIsDay = false;
+
+  /* ---- a live sky dome: dawn eases into a blue day with a gold sun ---- */
+  const skyUniforms = {
+    uTop: { value: new THREE.Color(0x5c6a66) },
+    uMid: { value: new THREE.Color(0xa3aea7) },
+    uHorizon: { value: new THREE.Color(0xe4e6d6) }
+  };
+
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(420, 32, 20),
+    new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: /* glsl */`
+        varying vec3 vDir;
+        void main() {
+          vDir = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform vec3 uTop;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        varying vec3 vDir;
+
+        void main() {
+          vec3 dir = normalize(vDir);
+          float h = clamp(dir.y, 0.0, 1.0);
+
+          vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.32, h));
+          sky = mix(sky, uTop, smoothstep(0.26, 1.0, h));
+
+          gl_FragColor = vec4(sky, 1.0);
+        }
+      `
+    })
+  );
+  skyDome.frustumCulled = false;
+  scene.add(skyDome);
 
   /* ---- lights ---- */
   const hemi = new THREE.HemisphereLight(0xccd6ce, 0x2a2e2a, 1.25);
@@ -714,6 +791,43 @@ export function buildWorld(renderer) {
   const rim = new THREE.DirectionalLight(0xf0bd86, 0.5);
   rim.position.set(-14, 8, -30);
   scene.add(rim);
+
+  /* ---- the two skies the world moves between ---- */
+  const skyDawn = {
+    top: new THREE.Color(0x5c6a66),
+    mid: new THREE.Color(0xa3aea7),
+    hor: new THREE.Color(0xe4e6d6),
+    fog: new THREE.Color(0xb4beb7),
+    hemiSky: new THREE.Color(0xccd6ce),
+    hemiGround: new THREE.Color(0x2a2e2a),
+    key: new THREE.Color(0xe2e9df),
+    rim: new THREE.Color(0xf0bd86)
+  };
+  const skyDay = {
+    top: new THREE.Color(0x3d8fd8),
+    mid: new THREE.Color(0x8fc4e8),
+    hor: new THREE.Color(0xdcecf5),
+    fog: new THREE.Color(0xd6e8f2),
+    hemiSky: new THREE.Color(0xc2e2ff),
+    hemiGround: new THREE.Color(0x4d5142),
+    key: new THREE.Color(0xfff0cf),
+    rim: new THREE.Color(0xffd28a)
+  };
+
+  // blend the whole world between the two skies, 0 dawn and 1 full day
+  function setDay(t) {
+    skyUniforms.uTop.value.copy(skyDawn.top).lerp(skyDay.top, t);
+    skyUniforms.uMid.value.copy(skyDawn.mid).lerp(skyDay.mid, t);
+    skyUniforms.uHorizon.value.copy(skyDawn.hor).lerp(skyDay.hor, t);
+
+    scene.fog.color.copy(skyDawn.fog).lerp(skyDay.fog, t);
+    scene.background = scene.fog.color;
+
+    hemi.color.copy(skyDawn.hemiSky).lerp(skyDay.hemiSky, t);
+    hemi.groundColor.copy(skyDawn.hemiGround).lerp(skyDay.hemiGround, t);
+    sun.color.copy(skyDawn.key).lerp(skyDay.key, t);
+    rim.color.copy(skyDawn.rim).lerp(skyDay.rim, t);
+  }
 
   const glowTex = canvasTexture(makeGlowTexture(), { srgb: true, aniso });
   const shadowTex = canvasTexture(makeShadowTexture(), { srgb: true, aniso });
@@ -1050,7 +1164,13 @@ export function buildWorld(renderer) {
     mesh.position.y = 0.35 + i * 0.7;
     mesh.renderOrder = 4;
     scene.add(mesh);
-    mistLayers.push({ mesh, tex, drift: 0.0035 + i * 0.0022, baseY: mesh.position.y });
+    mistLayers.push({
+      mesh,
+      tex,
+      drift: 0.0035 + i * 0.0022,
+      baseY: mesh.position.y,
+      baseOpacity: 0.24 - i * 0.035
+    });
   }
 
   /* ---- the dawn, low down the line and deep in the fog ---- */
@@ -1068,6 +1188,64 @@ export function buildWorld(renderer) {
   dawn.position.set(0, 7.5, -150);
   dawn.scale.set(150, 80, 1);
   scene.add(dawn);
+
+  /* ---- clouds drifting across the day sky ---- */
+  const cloudTex = canvasTexture(makeCloudTexture(), { rx: 1, ry: 1, srgb: true, aniso: 1 });
+  const clouds = [];
+  for (let i = 0; i < 6; i++) {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: cloudTex,
+        color: 0xf4f8f6,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+        fog: false
+      })
+    );
+    const w = 90 + Math.random() * 120;
+    sprite.scale.set(w, w * 0.42, 1);
+    sprite.position.set(-130 + Math.random() * 260, 26 + Math.random() * 34, -140 - Math.random() * 70);
+    scene.add(sprite);
+    clouds.push({ sprite, drift: 0.4 + Math.random() * 0.6 });
+  }
+
+  /* ---- a flock that crosses the line, flapping ---- */
+  const birdGeo = (() => {
+    const parts = [];
+    for (const s of [-1, 1]) {
+      const wing = new THREE.PlaneGeometry(0.85, 0.12);
+      wing.rotateZ(s * 0.34);
+      wing.translate(s * 0.34, 0.05, 0);
+      parts.push(wing);
+    }
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    return merged;
+  })();
+
+  const birdCount = 9;
+  const birds = new THREE.InstancedMesh(
+    birdGeo,
+    new THREE.MeshBasicMaterial({
+      color: 0x232a2c,
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide,
+      fog: true
+    }),
+    birdCount
+  );
+  birds.frustumCulled = false;
+  scene.add(birds);
+
+  const birdPhase = [];
+  for (let i = 0; i < birdCount; i++) birdPhase.push(Math.random() * Math.PI * 2);
+  const birdDummy = new THREE.Object3D();
+  birdDummy.scale.setScalar(0);
+  birdDummy.updateMatrix();
+  for (let i = 0; i < birdCount; i++) birds.setMatrixAt(i, birdDummy.matrix);
+  birds.instanceMatrix.needsUpdate = true;
 
   /* ---- station platforms, with people waiting on both sides ---- */
   const platformMat = new THREE.MeshStandardMaterial({
@@ -1152,7 +1330,7 @@ export function buildWorld(renderer) {
           yaw: p.rotation.y,
           homeX,
           homeZ: pz,
-          doorX: side * (LANE_W + 2.4),
+          doorX: side * (LANE_W + 1.55),
           walk: 0,
           walking: false
         };
@@ -1273,10 +1451,23 @@ export function buildWorld(renderer) {
     const speed = sim.speed;
     const accel = sim.accel || 0;
     const gust = sim.gust === undefined ? 0.5 : sim.gust;
+    const day = THREE.MathUtils.clamp(sim.day || 0, 0, 1);
 
     const ease = 1 - Math.exp(-dt * 0.9);
-    scene.fog.density += (target.fog * (0.9 + 0.2 * gust) - scene.fog.density) * ease;
-    hemi.intensity += (target.hemi - hemi.intensity) * ease;
+    setDay(day);
+
+    // the reflections wake with the sky: dawn env early, blue-day env later
+    const wantDay = day >= 0.5;
+    if (wantDay !== envIsDay) {
+      envIsDay = wantDay;
+      scene.environment = (wantDay ? envDay : envDawn).texture;
+    }
+
+    scene.fog.density += (target.fog * (1 - 0.62 * day) * (0.9 + 0.2 * gust) - scene.fog.density) * ease;
+    hemi.intensity += (target.hemi * (1 + 0.35 * day) - hemi.intensity) * ease;
+    sun.intensity += (1.5 + 1.0 * day - sun.intensity) * ease;
+    rim.intensity += (0.5 - 0.18 * day - rim.intensity) * ease;
+    scene.environmentIntensity = 0.85 + 0.3 * day;
     lampLevel += (target.lamp - lampLevel) * ease;
     flashLevel *= Math.exp(-dt * 6);
 
@@ -1321,15 +1512,23 @@ export function buildWorld(renderer) {
     const flick = 0.87
       + 0.075 * Math.sin(time * 9.1) * Math.sin(time * 2.3 + 1.1)
       + 0.045 * Math.sin(time * 23.7);
-    const lampGain = lampLevel * (1 + flashLevel);
+    const lampGain = lampLevel * (1 + flashLevel) * (1 - 0.45 * day);
     spot.intensity = spotBase * flick * lampGain;
     carriage.glowSprite.material.opacity = Math.min(1, glowBase * flick * (0.7 + 0.3 * lampLevel) + flashLevel * 0.5);
     carriage.glowSprite.scale.setScalar(2.7 + flick * 0.6 + flashLevel * 0.8);
-    streak.material.opacity = 0.2 * flick * (0.6 + 0.4 * lampLevel) + flashLevel * 0.45;
+    streak.material.opacity = (0.2 * flick * (0.6 + 0.4 * lampLevel) + flashLevel * 0.45) * (1 - 0.45 * day);
     streak.scale.set(6.5 + flick * 1.8 + flashLevel * 4, 1.0 + flick * 0.3, 1);
     carriage.beamCone.material.uniforms.uStrength.value = (0.2 * flick + 0.04) * lampGain;
 
-    inner.intensity = 14 * (0.94 + 0.06 * Math.sin(time * 3.7));
+    inner.intensity = 14 * (0.94 + 0.06 * Math.sin(time * 3.7)) * (1 - 0.4 * day);
+
+    // the small glowing bits settle down as the sun takes over, so nothing
+    // keeps burning at night brightness under a blue sky
+    const glowDay = 1 - 0.55 * day;
+    carriage.mats.window.emissiveIntensity = 2.1 * glowDay;
+    carriage.mats.rear.color.setRGB(2.2 * glowDay, 1.1 * glowDay, 0.5 * glowDay);
+    carriage.rearGlow.material.opacity = 0.5 * glowDay;
+    lampHeadMat.color.setRGB(2.2 * glowDay, 1.4 * glowDay, 0.7 * glowDay);
 
     // mist drift
     for (let i = 0; i < mistLayers.length; i++) {
@@ -1339,11 +1538,48 @@ export function buildWorld(renderer) {
       m.mesh.position.x = Math.sin(time * 0.045 + i * 2.1) * 6;
       m.mesh.position.z = CARRIAGE_Z - 34 + Math.cos(time * 0.037 + i) * 8;
       m.mesh.position.y = m.baseY + Math.sin(time * 0.11 + i) * 0.12;
+      m.mesh.material.opacity = m.baseOpacity * (1 - 0.85 * day);
     }
 
-    // the dawn breathes behind the fog
-    dawn.material.opacity = 0.2 + 0.05 * Math.sin(time * 0.13) + 0.03 * gust;
+    // the dawn breathes behind the fog, and gives way to the sun
+    dawn.material.opacity = (0.2 + 0.05 * Math.sin(time * 0.13) + 0.03 * gust) * (1 - 0.8 * day);
     dawn.scale.set(150 + gust * 20, 80 + gust * 10, 1);
+
+    // clouds drift across the day sky
+    for (const c of clouds) {
+      c.sprite.material.opacity = 0.04 + 0.32 * day;
+      c.sprite.position.x += c.drift * dt;
+      if (c.sprite.position.x > 170) c.sprite.position.x = -170;
+    }
+
+    // a flock crosses the line, flapping
+    birds.material.opacity = day > 0.02 ? 0.3 + 0.5 * day : 0;
+    if (day > 0.02) {
+      const flockT = (time * 0.024) % 1;
+      const flockX = -120 + flockT * 270;
+      // fade the flock out at both ends of its crossing, so the loop back to
+      // the start is never a visible teleport
+      const edge = THREE.MathUtils.smoothstep(flockT, 0, 0.08)
+        * (1 - THREE.MathUtils.smoothstep(flockT, 0.92, 1));
+      const flockY = 11 + day * 7;
+      for (let i = 0; i < birdCount; i++) {
+        const ph = birdPhase[i];
+        birdDummy.position.set(
+          flockX + Math.sin(ph) * 7,
+          flockY + Math.sin(time * 0.5 + ph) * 2.4 + (i % 3) * 0.9,
+          -76 - Math.cos(ph) * 6
+        );
+        birdDummy.rotation.set(0, 0, Math.sin(time * 6 + ph) * 0.5);
+        birdDummy.scale.set(
+          edge,
+          edge * (0.6 + Math.abs(Math.sin(time * 6 + ph)) * 0.8),
+          edge
+        );
+        birdDummy.updateMatrix();
+        birds.setMatrixAt(i, birdDummy.matrix);
+      }
+      birds.instanceMatrix.needsUpdate = true;
+    }
 
     // wind through the grass tufts and the bare branches, gusting as it likes
     windUniform.value = time;
@@ -1352,7 +1588,7 @@ export function buildWorld(renderer) {
     // the platform lamps breathe, and their glow drifts with the lamp level
     for (const l of lanterns) {
       const f = 0.86 + 0.14 * Math.sin(time * 2.1 + l.phase) * Math.sin(time * 5.3 + l.phase * 1.7);
-      l.sprite.material.opacity = 0.42 * f * (0.8 + 0.2 * lampLevel);
+      l.sprite.material.opacity = 0.42 * f * (0.8 + 0.2 * lampLevel) * (1 - 0.5 * day);
       l.sprite.scale.setScalar(1.8 + f * 0.4);
     }
 
@@ -1402,7 +1638,7 @@ export function buildWorld(renderer) {
             continue;
           }
 
-          const watch = Math.abs(z - CARRIAGE_Z) < 30 ? 1 : 0;
+          const watch = THREE.MathUtils.clamp(1 - Math.abs(z - CARRIAGE_Z) / 30, 0, 1);
           p.position.y = 0.4 + Math.sin(time * 1.3 + u.phase) * 0.015;
           p.position.z = u.homeZ + Math.sin(time * 0.7 + u.phase) * 0.07;
           p.rotation.y = u.yaw + watch * Math.sin(time * 0.9 + u.phase) * 0.35;
