@@ -102,6 +102,10 @@
   }
 
   /* ---------- top banner ad ---------- */
+  /* unfilled units collapse away (AdSense's documented status attribute), so
+     the page never shows an empty box before the site is approved */
+  ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
+
   .ad-banner {
     position: fixed;
     top: calc(env(safe-area-inset-top, 0px) + 4px);
