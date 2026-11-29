@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0f0e" />
+<meta name="description" content="Fog Line — a foggy deserted railway at dawn, rendered in the browser." />
+<title>Fog Line</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: #0b0f0e;
+    overscroll-behavior: none;
+  }
+
+  body {
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    color: #e9efe9;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #view {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  /* ---------- title card ---------- */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  #titleBlock {
+    text-align: center;
+    opacity: 1;
+    transition: opacity 2600ms ease;
+    transform: translateY(-2vh);
+  }
+
+  #titleBlock.gone { opacity: 0; }
+
+  h1 {
+    font-family: ui-serif, Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: clamp(26px, 7.2vw, 52px);
+    letter-spacing: 0.34em;
+    text-indent: 0.34em;
+    color: #f2f6f1;
+    text-shadow: 0 2px 40px rgba(0, 0, 0, 0.55);
+  }
+
+  #hint {
+    margin-top: 16px;
+    font-size: 10px;
+    line-height: 1.6;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: rgba(238, 243, 238, 0.6);
+  }
+
+  /* ---------- hud ---------- */
+  #sound {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 14px);
+    right: 16px;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 1px solid rgba(230, 240, 232, 0.26);
+    background: rgba(10, 16, 14, 0.32);
+    color: rgba(232, 240, 234, 0.72);
+    font: inherit;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    padding: 8px 10px;
+    border-radius: 2px;
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  #sound[aria-pressed="true"] {
+    color: rgba(255, 206, 150, 0.95);
+    border-color: rgba(255, 200, 140, 0.45);
+  }
+
+  /* ---------- throttle ---------- */
+  #throttle {
+    position: fixed;
+    right: 22px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 26px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    pointer-events: none;
+  }
+
+  #throttle .track {
+    position: relative;
+    width: 38px;
+    height: 140px;
+    display: flex;
+    justify-content: center;
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  #throttle .track::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    margin-left: -1px;
+    width: 2px;
+    border-radius: 2px;
+    background: rgba(230, 240, 232, 0.16);
+  }
+
+  #throttle .fill {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    margin-left: -1px;
+    width: 2px;
+    height: 6%;
+    border-radius: 2px;
+    background: rgba(255, 198, 124, 0.85);
+    box-shadow: 0 0 14px rgba(255, 176, 84, 0.65);
+  }
+
+  #throttle .knob {
+    position: absolute;
+    left: 50%;
+    bottom: 6%;
+    width: 16px;
+    height: 16px;
+    margin-left: -8px;
+    margin-bottom: -8px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 222, 176, 0.9);
+    background: rgba(255, 198, 124, 0.3);
+    box-shadow: 0 0 16px rgba(255, 178, 88, 0.55);
+  }
+
+  #throttle .label {
+    font-size: 8px;
+    letter-spacing: 0.26em;
+    color: rgba(232, 240, 234, 0.42);
+  }
+
+  @media (max-height: 520px) {
+    #throttle .track { height: 96px; }
+  }
+  /* ---------- stage hud ---------- */
+  #hud {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 14px);
+    left: 16px;
+    width: min(260px, 58vw);
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .kicker {
+    font-size: 8px;
+    letter-spacing: 0.26em;
+    color: rgba(232, 240, 234, 0.5);
+  }
+
+  #stageName {
+    margin-top: 5px;
+    font-family: ui-serif, Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: 19px;
+    letter-spacing: 0.12em;
+    color: #f2f6f1;
+    text-shadow: 0 1px 18px rgba(0, 0, 0, 0.6);
+  }
+
+  #stageBrief {
+    margin-top: 6px;
+    font-size: 10px;
+    line-height: 1.5;
+    color: rgba(232, 240, 234, 0.6);
+  }
+
+  #missionList {
+    list-style: none;
+    margin-top: 12px;
+    padding: 0;
+  }
+
+  .mission {
+    padding: 6px 0 7px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: rgba(232, 240, 234, 0.8);
+    transition: color 0.4s ease;
+  }
+
+  .mission .tick {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 8px;
+    border: 1px solid rgba(255, 206, 150, 0.6);
+    vertical-align: 0;
+    transition: background 0.4s ease, box-shadow 0.4s ease;
+  }
+
+  .mission .bar {
+    display: block;
+    height: 2px;
+    margin-top: 6px;
+    background: rgba(230, 240, 232, 0.14);
+    overflow: hidden;
+  }
+
+  .mission .bar i {
+    display: block;
+    height: 100%;
+    width: var(--p, 0%);
+    background: rgba(255, 198, 124, 0.85);
+    transition: width 0.25s linear;
+  }
+
+  .mission.done { color: rgba(255, 206, 150, 0.9); }
+
+  .mission.done .tick {
+    background: rgba(255, 198, 124, 0.9);
+    box-shadow: 0 0 10px rgba(255, 176, 84, 0.7);
+  }
+
+  /* ---------- readout ---------- */
+  #readout {
+    position: fixed;
+    left: 16px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  /* ---------- track buttons ---------- */
+  #lanes {
+    position: fixed;
+    left: 16px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
+
+  #lanes button {
+    appearance: none;
+    -webkit-appearance: none;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    color: rgba(255, 220, 170, 0.9);
+    background: rgba(10, 16, 14, 0.4);
+    border: 1px solid rgba(255, 200, 140, 0.35);
+    border-radius: 2px;
+    padding: 11px 15px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  #lanes button:active { background: rgba(255, 198, 124, 0.3); }
+
+  #readout div {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #readout b {
+    font-family: ui-monospace, Menlo, monospace;
+    font-weight: 400;
+    font-size: 19px;
+    color: #f2f6f1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #readout span {
+    margin-top: 2px;
+    font-size: 8px;
+    letter-spacing: 0.24em;
+    color: rgba(232, 240, 234, 0.5);
+  }
+
+  /* ---------- flash button ---------- */
+  #flashBtn {
+    position: fixed;
+    right: 84px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 26px);
+    z-index: 10;
+    appearance: none;
+    -webkit-appearance: none;
+    font: inherit;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    color: rgba(255, 220, 170, 0.92);
+    background: rgba(10, 16, 14, 0.4);
+    border: 1px solid rgba(255, 200, 140, 0.4);
+    border-radius: 2px;
+    padding: 12px 10px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  #flashBtn:active { background: rgba(255, 198, 124, 0.3); }
+
+  /* ---------- toast ---------- */
+  #toast {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 14px);
+    left: 50%;
+    z-index: 20;
+    max-width: 46vw;
+    padding: 9px 14px;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    line-height: 1.4;
+    text-align: center;
+    text-transform: uppercase;
+    color: #f6efe3;
+    background: rgba(10, 16, 14, 0.5);
+    border: 1px solid rgba(255, 200, 140, 0.3);
+    border-radius: 2px;
+    opacity: 0;
+    transform: translate(-50%, -6px);
+    transition: opacity 0.4s ease, transform 0.4s ease;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  /* ---------- stage report card ---------- */
+  #stageCard {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(7, 10, 9, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+
+  #stageCard.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .card-inner {
+    width: min(340px, 100%);
+    padding: 26px 22px 22px;
+    text-align: center;
+    background: rgba(12, 17, 15, 0.9);
+    border: 1px solid rgba(255, 200, 140, 0.3);
+    border-radius: 3px;
+  }
+
+  #cardTitle {
+    margin-top: 8px;
+    font-family: ui-serif, Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: 24px;
+    letter-spacing: 0.12em;
+    color: #f2f6f1;
+  }
+
+  #cardText {
+    margin-top: 12px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: rgba(232, 240, 234, 0.72);
+  }
+
+  #nextBtn {
+    margin-top: 20px;
+    appearance: none;
+    -webkit-appearance: none;
+    font: inherit;
+    font-size: 10px;
+    letter-spacing: 0.26em;
+    color: #ffe3bd;
+    background: rgba(255, 198, 124, 0.14);
+    border: 1px solid rgba(255, 200, 140, 0.55);
+    border-radius: 2px;
+    padding: 12px 22px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #nextBtn:active { background: rgba(255, 198, 124, 0.3); }
+
+  .ad { margin-top: 18px; }
+  .ad[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="overlay">
+    <div id="titleBlock">
+      <h1>Fog Line</h1>
+      <p id="hint">Drag to look &middot; &#9664; &#9654; change track &middot; throttle to drive</p>
+    </div>
+  </div>
+
+  <section id="hud" aria-live="polite">
+    <p id="stageCount" class="kicker">STAGE 1 OF 4</p>
+    <h2 id="stageName">First Light</h2>
+    <p id="stageBrief"></p>
+    <ul id="missionList"></ul>
+  </section>
+
+  <div id="lanes">
+    <button id="laneL" type="button" aria-label="Change track left">&#9664;</button>
+    <button id="laneR" type="button" aria-label="Change track right">&#9654;</button>
+  </div>
+
+  <div id="readout">
+    <div><b id="speedVal">0.0</b><span>M/S</span></div>
+    <div><b id="distVal">0</b><span>M RUN</span></div>
+    <div><b id="lampVal">0</b><span>ABOARD</span></div>
+    <div><b id="laneVal">2</b><span>TRACK</span></div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <button id="sound" type="button" aria-pressed="false" aria-label="Toggle ambient sound">SOUND OFF</button>
+
+  <button id="flashBtn" type="button" aria-label="Flash the headlamp">FLASH</button>
+
+  <div id="stageCard" role="dialog" aria-modal="true" aria-labelledby="cardTitle">
+    <div class="card-inner">
+      <p class="kicker">MISSION REPORT</p>
+      <h2 id="cardTitle"></h2>
+      <p id="cardText"></p>
+      <div id="adSlot" class="ad" hidden></div>
+      <button id="nextBtn" type="button">CONTINUE</button>
+    </div>
+  </div>
+
+  <div id="throttle" role="slider" aria-label="Throttle" aria-valuemin="0" aria-valuemax="100" aria-valuenow="6" tabindex="0">
+    <div class="track">
+      <div class="fill"></div>
+      <div class="knob"></div>
+    </div>
+    <div class="label">THROTTLE</div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
